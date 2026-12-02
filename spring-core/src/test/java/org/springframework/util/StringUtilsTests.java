@@ -16,6 +16,7 @@
 
 package org.springframework.util;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Locale;
@@ -433,6 +434,43 @@ class StringUtilsTests {
 		assertThat(StringUtils.pathEquals("/dummy1/bin/tmp/../dummy2/dummy3", "/dummy1/dummy2/dummy3")).as("Must be false for one false path on 1").isFalse();
 		assertThat(StringUtils.pathEquals("C:\\dummy1\\dummy2\\dummy3", "C:\\dummy1\\bin\\tmp\\..\\dummy2\\dummy3")).as("Must be false for one false win top path on 2").isFalse();
 		assertThat(StringUtils.pathEquals("/dummy1/bin/../dummy2/dummy3", "/dummy1/dummy2/dummy4")).as("Must be false for top path on 1 + difference").isFalse();
+	}
+
+	@Test
+	void uriDecode() {
+		assertThat(StringUtils.uriDecode("", StandardCharsets.UTF_8)).isEqualTo("");
+		assertThat(StringUtils.uriDecode("foobar", StandardCharsets.UTF_8)).isEqualTo("foobar");
+		assertThat(StringUtils.uriDecode("foo%20bar", StandardCharsets.UTF_8)).isEqualTo("foo bar");
+		assertThat(StringUtils.uriDecode("foo%2bbar", StandardCharsets.UTF_8)).isEqualTo("foo+bar");
+		assertThat(StringUtils.uriDecode("T%C5%8Dky%C5%8D", StandardCharsets.UTF_8)).isEqualTo("T\u014dky\u014d");
+		assertThat(StringUtils.uriDecode("T\u014dky\u014d", StandardCharsets.UTF_8)).isEqualTo("T\u014dky\u014d");
+		// Characters which are not part of an escape sequence must be left untouched,
+		// i.e. multi-byte characters must not be truncated to their lowest byte.
+		assertThat(StringUtils.uriDecode("%20\u2019", StandardCharsets.UTF_8)).isEqualTo(" \u2019");
+		assertThat(StringUtils.uriDecode("\u015bp\u0159\u00ec\u0144\u0121", StandardCharsets.UTF_8)).isEqualTo("\u015bp\u0159\u00ec\u0144\u0121");
+		assertThat(StringUtils.uriDecode("%20\u015bp\u0159\u00ec\u0144\u0121", StandardCharsets.UTF_8)).isEqualTo(" \u015bp\u0159\u00ec\u0144\u0121");
+	}
+
+	@Test
+	void uriDecodeDoesNotTruncateMultiByteCharactersIntoPathSeparators() {
+		// A multi-byte character following an escape sequence must not be truncated to
+		// its lowest byte: U+012F used to be turned into '/', synthesizing a
+		// "../" path traversal sequence which was not present in the source value.
+		assertThat(StringUtils.uriDecode("%2e%2e\u012f", StandardCharsets.UTF_8)).isEqualTo("..\u012f");
+		assertThat(StringUtils.uriDecode("%2e%2e\u012fetc%2fpasswd", StandardCharsets.UTF_8))
+				.isEqualTo("..\u012fetc/passwd").doesNotContain("../");
+	}
+
+	@Test
+	void uriDecodeInvalidSequence() {
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				StringUtils.uriDecode("foo%2", StandardCharsets.UTF_8));
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				StringUtils.uriDecode("foo%", StandardCharsets.UTF_8));
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				StringUtils.uriDecode("%", StandardCharsets.UTF_8));
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				StringUtils.uriDecode("%zz", StandardCharsets.UTF_8));
 	}
 
 	@Test
